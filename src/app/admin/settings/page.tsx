@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AlertTriangle } from "lucide-react";
 import { adminApi, ApiError } from "@/lib/admin/api";
 import { useAdminToast } from "@/lib/admin/toast";
 import { Card, ErrorState, Field, inputClass, LoadingState, PageHeader, PrimaryButton } from "@/components/admin/ui";
+
+const WHATSAPP_NUMBER_RE = /^\+?[1-9]\d{6,14}$/;
 
 interface InstapayValue {
   recipientName: string;
@@ -23,6 +26,10 @@ export default function AdminSettingsPage() {
   const [instapay, setInstapay] = useState<InstapayValue>({ recipientName: "", handle: "", instructionsText: "" });
   const [holdMinutes, setHoldMinutes] = useState(15);
   const [saving, setSaving] = useState(false);
+  const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [whatsappConfigured, setWhatsappConfigured] = useState(true);
+  const [whatsappError, setWhatsappError] = useState<string | null>(null);
+  const [savingWhatsapp, setSavingWhatsapp] = useState(false);
 
   function load() {
     adminApi
@@ -34,10 +41,33 @@ export default function AdminSettingsPage() {
         if (ip) setInstapay(ip);
         const hm = rows.find((r) => r.key === "booking.holdMinutes")?.value as number | undefined;
         if (hm) setHoldMinutes(hm);
+        const wa = rows.find((r) => r.key === "contact.whatsappNumber")?.value as string | null | undefined;
+        setWhatsappNumber(wa ?? "");
+        setWhatsappConfigured(Boolean(wa));
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load settings"));
   }
   useEffect(load, []);
+
+  async function saveWhatsapp(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = whatsappNumber.trim();
+    if (!WHATSAPP_NUMBER_RE.test(trimmed)) {
+      setWhatsappError("Enter an international number, e.g. +201001234567 (digits only, optional leading +).");
+      return;
+    }
+    setWhatsappError(null);
+    setSavingWhatsapp(true);
+    try {
+      await adminApi.patch("/admin/settings/contact.whatsappNumber", { value: trimmed });
+      notify("success", "WhatsApp number updated — the WhatsApp button will now appear on Contact-for-Price pages.");
+      load();
+    } catch (err) {
+      notify("error", err instanceof ApiError ? err.message : "Failed to save");
+    } finally {
+      setSavingWhatsapp(false);
+    }
+  }
 
   async function saveInstapay(e: React.FormEvent) {
     e.preventDefault();
@@ -86,6 +116,37 @@ export default function AdminSettingsPage() {
             </Field>
             <PrimaryButton type="submit" disabled={saving}>
               {saving ? "Saving…" : "Save instructions"}
+            </PrimaryButton>
+          </form>
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="mb-4 text-sm font-semibold text-slate-800">WhatsApp contact</h2>
+          {!whatsappConfigured ? (
+            <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <p>
+                Not configured — the WhatsApp button is hidden on every Hotel and Car page until a number is saved here. Customers only ever see the
+                Request a Quote button in the meantime, never a broken WhatsApp link.
+              </p>
+            </div>
+          ) : null}
+          <form onSubmit={saveWhatsapp} className="space-y-4">
+            <Field label="Business WhatsApp number" hint="International format, e.g. +201001234567 — this is exactly what wa.me itself requires.">
+              <input
+                required
+                value={whatsappNumber}
+                onChange={(e) => {
+                  setWhatsappNumber(e.target.value);
+                  setWhatsappError(null);
+                }}
+                placeholder="+201001234567"
+                className={inputClass}
+              />
+              {whatsappError ? <p className="mt-1.5 text-xs text-red-600">{whatsappError}</p> : null}
+            </Field>
+            <PrimaryButton type="submit" disabled={savingWhatsapp}>
+              {savingWhatsapp ? "Saving…" : "Save WhatsApp number"}
             </PrimaryButton>
           </form>
         </Card>

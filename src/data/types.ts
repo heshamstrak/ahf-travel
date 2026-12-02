@@ -20,16 +20,23 @@ export interface Hotel {
   id: string;
   slug: string;
   name: string;
+  /** Arabic name, when verified/entered — fall back to `name` when absent. */
+  nameAr: string | null;
   destinationId: string;
   location: string;
   propertyType: HotelPropertyType;
   image: string;
   gallery: string[];
   description: string;
+  /** Arabic description, when verified/entered — fall back to `description` when absent. */
+  descriptionAr: string | null;
+  websiteUrl: string | null;
   starRating: number;
   guestRating: number;
   reviewCount: number;
   amenities: string[];
+  /** Parallel to `amenities`, same order — fall back to `amenities` when absent. */
+  amenitiesAr: string[];
   pricePerNight: number;
   /** False for a published hotel with no priced room yet (e.g. just created in the admin
    *  dashboard) — pricePerNight is 0 in that case and must not be rendered as a real price. */
@@ -42,11 +49,16 @@ export interface Room {
   hotelId: string;
   name: string;
   image: string;
-  capacity: number;
-  bedType: string;
-  sizeSqm: number;
+  /** Null when the room's real occupancy/bed/size hasn't been confirmed by a source — a verified,
+   *  quote-only room is still published in that case, just without these fields (never a
+   *  fabricated 0 or "guests" count). */
+  capacity: number | null;
+  bedType: string | null;
+  sizeSqm: number | null;
   amenities: string[];
-  pricePerNight: number;
+  pricingMode: "FIXED_PRICE" | "CONTACT_FOR_PRICE";
+  /** Null when pricingMode is CONTACT_FOR_PRICE — never a fabricated 0. */
+  pricePerNight: number | null;
   refundable: boolean;
 }
 
@@ -101,6 +113,7 @@ export interface Car {
   doors: number;
   transmission: CarTransmission;
   airConditioning: boolean;
+  minDriverAge: number;
   pricingMode: "FIXED_PRICE" | "CONTACT_FOR_PRICE";
   /** Null when pricingMode is CONTACT_FOR_PRICE — never render a price that isn't bookable. */
   pricePerDay: number | null;

@@ -66,6 +66,7 @@ export interface HotelSummary {
   id: string;
   slug: string;
   name: string;
+  nameAr: string | null;
   propertyType: string;
   starRating: number;
   addressLine: string;
@@ -77,9 +78,14 @@ export interface HotelSummary {
   stay: StayEcho | null;
 }
 export interface HotelDetail extends Omit<HotelSummary, "image" | "stay"> {
+  governorate: string | null;
+  district: string | null;
+  websiteUrl: string | null;
   latitude: string | null;
   longitude: string | null;
   description: string;
+  descriptionAr: string | null;
+  amenitiesAr: string[];
   checkInTime: string;
   checkOutTime: string;
   images: PublicImage[];
@@ -91,7 +97,9 @@ export interface PublicRatePlan {
   mealPlan: string;
   isRefundable: boolean;
   currency: string;
-  basePricePerNight: string;
+  pricingMode: PricingMode;
+  /** Null when pricingMode is CONTACT_FOR_PRICE. */
+  basePricePerNight: string | null;
   extraAdultPerNight: string | null;
   extraChildPerNight: string | null;
   cancellationPolicy: CancellationPolicyView;
@@ -100,12 +108,23 @@ export interface PublicRoom {
   id: string;
   code: string;
   name: string;
-  bedType: string;
-  baseOccupancy: number;
-  maxAdults: number;
-  maxChildren: number;
+  nameAr: string | null;
+  description: string | null;
+  descriptionAr: string | null;
+  /** Null when this room category is still pending full verification — render as "not yet
+   *  specified" rather than a fabricated value. */
+  bedType: string | null;
+  baseOccupancy: number | null;
+  maxAdults: number | null;
+  maxChildren: number | null;
   sizeSqm: number | null;
+  view: string | null;
+  viewAr: string | null;
+  hasBalcony: boolean;
   features: string[];
+  featuresAr: string[];
+  occupancyNotes: string | null;
+  occupancyNotesAr: string | null;
   images: PublicImage[];
   ratePlans: PublicRatePlan[];
 }

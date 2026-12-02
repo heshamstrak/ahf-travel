@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Star, Trash2, Upload, ChevronLeft, ChevronRight, ImageOff, RefreshCw } from "lucide-react";
+import { Star, Trash2, Upload, ChevronLeft, ChevronRight, ImageOff, RefreshCw, Link2, ShieldCheck } from "lucide-react";
 import { adminApi, ApiError, mediaUrl } from "@/lib/admin/api";
 import { useAdminToast } from "@/lib/admin/toast";
-import { Card, LoadingState } from "./ui";
+import { Card, inputClass, LoadingState, PrimaryButton, SecondaryButton } from "./ui";
 
 export type MediaOwnerType = "DESTINATION" | "HOTEL" | "ROOM" | "TOUR" | "CAR_MODEL" | "TRANSFER_VEHICLE_CLASS" | "PACKAGE" | "CONFERENCE_EVENT" | "SITE_BRANDING";
 
@@ -14,6 +14,9 @@ interface MediaItem {
   altText: string;
   isCover: boolean;
   sortOrder: number;
+  sourceUrl: string | null;
+  attribution: string | null;
+  licenseCode: string | null;
 }
 
 interface UploadTask {
@@ -34,6 +37,10 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [replacingId, setReplacingId] = useState<string | null>(null);
+  const [urlFormOpen, setUrlFormOpen] = useState(false);
+  const [urlForm, setUrlForm] = useState({ url: "", altText: "", attribution: "", licenseCode: "", isCover: false, confirmedUsageRights: false });
+  const [urlImporting, setUrlImporting] = useState(false);
+  const [urlPreviewError, setUrlPreviewError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const replaceTargetRef = useRef<string | null>(null);
@@ -135,6 +142,33 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
     }
   }
 
+  async function importFromUrl() {
+    setUrlImporting(true);
+    try {
+      await adminApi.post("/admin/media/import-from-url", {
+        ownerType,
+        ownerId,
+        url: urlForm.url.trim(),
+        altText: urlForm.altText.trim(),
+        attribution: urlForm.attribution.trim(),
+        licenseCode: urlForm.licenseCode.trim(),
+        isCover: urlForm.isCover,
+        confirmedUsageRights: urlForm.confirmedUsageRights,
+      });
+      notify("success", "Image imported");
+      setUrlForm({ url: "", altText: "", attribution: "", licenseCode: "", isCover: false, confirmedUsageRights: false });
+      setUrlFormOpen(false);
+      load();
+    } catch (err) {
+      notify("error", err instanceof ApiError ? err.message : "Failed to import image");
+    } finally {
+      setUrlImporting(false);
+    }
+  }
+
+  const urlFormValid =
+    urlForm.url.trim().length > 0 && urlForm.altText.trim().length > 0 && urlForm.attribution.trim().length > 0 && urlForm.licenseCode.trim().length > 0 && urlForm.confirmedUsageRights;
+
   if (items === null) return <LoadingState label="Loading images…" />;
 
   return (
@@ -171,6 +205,109 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
             e.target.value = "";
           }}
         />
+      </div>
+
+      <div>
+        <button
+          type="button"
+          onClick={() => setUrlFormOpen((o) => !o)}
+          className="flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800"
+        >
+          <Link2 size={15} /> {urlFormOpen ? "Cancel URL import" : "Import from a URL instead"}
+        </button>
+
+        {urlFormOpen && (
+          <Card className="mt-2 space-y-3 p-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Image URL</label>
+              <input
+                type="url"
+                value={urlForm.url}
+                onChange={(e) => {
+                  setUrlForm((f) => ({ ...f, url: e.target.value }));
+                  setUrlPreviewError(false);
+                }}
+                placeholder="https://..."
+                className={inputClass}
+              />
+            </div>
+
+            {urlForm.url.trim() && (
+              <div className="flex h-36 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                {urlPreviewError ? (
+                  <p className="flex items-center gap-1.5 text-xs text-slate-400">
+                    <ImageOff size={14} /> Couldn&apos;t load a preview for this URL
+                  </p>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={urlForm.url.trim()}
+                    alt="Preview"
+                    className="h-full w-full object-contain"
+                    onError={() => setUrlPreviewError(true)}
+                  />
+                )}
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">Alt text</label>
+                <input
+                  value={urlForm.altText}
+                  onChange={(e) => setUrlForm((f) => ({ ...f, altText: e.target.value }))}
+                  placeholder="What the image shows"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">License code</label>
+                <input
+                  value={urlForm.licenseCode}
+                  onChange={(e) => setUrlForm((f) => ({ ...f, licenseCode: e.target.value }))}
+                  placeholder="e.g. CC-BY-SA-4.0"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Attribution</label>
+              <input
+                value={urlForm.attribution}
+                onChange={(e) => setUrlForm((f) => ({ ...f, attribution: e.target.value }))}
+                placeholder="e.g. Photo: Jane Doe / Wikimedia Commons, CC BY-SA 4.0"
+                className={inputClass}
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={urlForm.isCover} onChange={(e) => setUrlForm((f) => ({ ...f, isCover: e.target.checked }))} />
+              Set as cover image
+            </label>
+
+            <label className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={urlForm.confirmedUsageRights}
+                onChange={(e) => setUrlForm((f) => ({ ...f, confirmedUsageRights: e.target.checked }))}
+              />
+              <span className="flex items-start gap-1.5">
+                <ShieldCheck size={16} className="mt-0.5 shrink-0" />I confirm this specific image is cleared for use here (licensed for reuse, or we have
+                explicit permission) — this cannot be imported without this box checked.
+              </span>
+            </label>
+
+            <div className="flex justify-end gap-2">
+              <SecondaryButton type="button" onClick={() => setUrlFormOpen(false)}>
+                Cancel
+              </SecondaryButton>
+              <PrimaryButton type="button" disabled={!urlFormValid || urlImporting} onClick={() => void importFromUrl()}>
+                {urlImporting ? "Importing…" : "Import image"}
+              </PrimaryButton>
+            </div>
+          </Card>
+        )}
       </div>
 
       {/* A hidden input shared by every card's "Replace" button — replaceTargetRef (not state)
@@ -232,6 +369,12 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
                   </div>
                 )}
               </div>
+              {item.attribution && (
+                <p className="truncate px-1.5 pt-1 text-[10px] text-slate-500" title={`${item.attribution}${item.sourceUrl ? ` — ${item.sourceUrl}` : ""}`}>
+                  {item.licenseCode ? `${item.licenseCode} · ` : ""}
+                  {item.attribution}
+                </p>
+              )}
               <div className="flex items-center justify-between gap-1 p-1.5">
                 <div className="flex gap-0.5">
                   <button

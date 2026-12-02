@@ -3,6 +3,7 @@
 import { Link, useRouter } from "@/i18n/navigation";
 import Image from "next/image";
 import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { BedDouble, Check, MapPin, Maximize2, Send, Users } from "lucide-react";
 import { Hotel, Room } from "@/data/types";
 import { nightsBetween, addDays, businessToday } from "@/lib/dates";
@@ -15,22 +16,40 @@ import FavoriteButton from "@/components/ui/FavoriteButton";
 import PriceDisplay from "@/components/ui/PriceDisplay";
 import EstimateCard from "@/components/booking/EstimateCard";
 import RequestQuoteModal from "@/components/product/RequestQuoteModal";
+import ContactForPriceCta from "@/components/product/ContactForPriceCta";
 import { formatMoney } from "@/lib/currency";
 
-export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Room[] }) {
+export default function HotelDetail({ hotel, rooms, whatsappNumber }: { hotel: Hotel; rooms: Room[]; whatsappNumber: string | null }) {
+  const t = useTranslations("quote");
   const router = useRouter();
   const { currency } = useApp();
+  const locale = useLocale();
+  // Verified Arabic content is optional per hotel — fall back to English rather than show nothing.
+  const displayName = locale === "ar" && hotel.nameAr ? hotel.nameAr : hotel.name;
+  const displayDescription = locale === "ar" && hotel.descriptionAr ? hotel.descriptionAr : hotel.description;
+  const displayAmenities = locale === "ar" && hotel.amenitiesAr.length === hotel.amenities.length && hotel.amenitiesAr.length > 0 ? hotel.amenitiesAr : hotel.amenities;
   const [checkIn, setCheckIn] = useState(() => businessToday());
   const [checkOut, setCheckOut] = useState(() => addDays(businessToday(), 2));
   const [guests, setGuests] = useState(2);
   const [roomCount, setRoomCount] = useState(1);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [quoteRoomName, setQuoteRoomName] = useState<string | null>(null);
 
   const nights = nightsBetween(checkIn, checkOut);
   const selectedRoom = rooms.find((r) => r.id === selectedRoomId) ?? null;
-  const estimateEGP = selectedRoom && nights > 0 ? selectedRoom.pricePerNight * nights * roomCount : null;
+  const estimateEGP = selectedRoom?.pricePerNight !== null && selectedRoom && nights > 0 ? selectedRoom.pricePerNight * nights * roomCount : null;
+  // At least one room/rate is a real, bookable price — the normal booking widget still makes
+  // sense. A hotel whose every rate is CONTACT_FOR_PRICE (or that has no rooms configured at all)
+  // has nothing to book, so the whole sidebar is replaced with the quote/WhatsApp pair instead.
+  const anyBookable = rooms.some((r) => r.pricingMode === "FIXED_PRICE");
+
+  const stayDetails: Record<string, string> = {
+    "Check-in": checkIn,
+    "Check-out": checkOut,
+    Guests: String(guests),
+    Rooms: String(roomCount),
+  };
 
   const bookHref = (roomId: string) =>
     `/checkout?${new URLSearchParams({
@@ -59,7 +78,7 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_380px]">
       <div className="min-w-0 space-y-12">
-        <ImageGallery images={hotel.gallery} alt={hotel.name} />
+        <ImageGallery images={hotel.gallery} alt={displayName} />
 
         <section aria-labelledby="overview" className="space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -72,24 +91,26 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
                 ))}
                 <span className="ms-2 text-sm font-medium text-slate-600">{hotel.propertyType}</span>
               </div>
-              <h1 className="mt-2 font-display text-3xl font-medium text-slate-900 sm:text-4xl">{hotel.name}</h1>
+              <h1 className="mt-2 font-display text-3xl font-medium text-slate-900 sm:text-4xl">{displayName}</h1>
               <p className="mt-2 flex items-center gap-1.5 text-slate-600">
                 <MapPin size={16} /> {hotel.location}
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 rounded-2xl bg-brand-700 px-3.5 py-2 text-white">
-                <span className="font-display text-xl font-semibold">{hotel.guestRating}</span>
-                <span className="text-xs">
-                  Exceptional
-                  <br />
-                  {hotel.reviewCount.toLocaleString("en-US")} reviews
-                </span>
-              </div>
-              <FavoriteButton type="hotel" id={hotel.id} label={hotel.name} className="border border-slate-200" />
+              {hotel.reviewCount > 0 ? (
+                <div className="flex items-center gap-2 rounded-2xl bg-brand-700 px-3.5 py-2 text-white">
+                  <span className="font-display text-xl font-semibold">{hotel.guestRating}</span>
+                  <span className="text-xs">
+                    Exceptional
+                    <br />
+                    {hotel.reviewCount.toLocaleString("en-US")} reviews
+                  </span>
+                </div>
+              ) : null}
+              <FavoriteButton type="hotel" id={hotel.id} label={displayName} className="border border-slate-200" />
             </div>
           </div>
-          <p className="leading-relaxed text-slate-700">{hotel.description}</p>
+          <p className="leading-relaxed text-slate-700">{displayDescription}</p>
         </section>
 
         <section aria-labelledby="amenities" className="space-y-4">
@@ -97,7 +118,7 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
             Amenities
           </h2>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {hotel.amenities.map((a) => (
+            {displayAmenities.map((a) => (
               <li key={a} className="flex items-center gap-2.5 text-sm text-slate-700">
                 <Check size={16} className="text-brand-600" /> {a}
               </li>
@@ -133,7 +154,8 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
           <div className="space-y-4" role="radiogroup" aria-label="Choose a room">
             {rooms.map((room) => {
               const selected = room.id === selectedRoomId;
-              const total = room.pricePerNight * Math.max(1, nights) * roomCount;
+              const onRequest = room.pricingMode === "CONTACT_FOR_PRICE" || room.pricePerNight === null;
+              const total = !onRequest ? (room.pricePerNight as number) * Math.max(1, nights) * roomCount : 0;
               return (
                 <article
                   key={room.id}
@@ -157,24 +179,36 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
                         </span>
                       </div>
                       <div className="text-end">
-                        <PriceDisplay amountEGP={room.pricePerNight} suffix="/night" className="font-display text-lg font-semibold text-slate-900" />
-                        {nights > 0 ? (
-                          <p className="text-xs text-slate-500">
-                            {formatMoney(total, currency)} for {nights} night{nights > 1 ? "s" : ""}
-                          </p>
-                        ) : null}
+                        {onRequest ? (
+                          <p className="font-display text-sm font-medium text-slate-500">{t("contactForPriceTitle")}</p>
+                        ) : (
+                          <>
+                            <PriceDisplay amountEGP={room.pricePerNight as number} suffix="/night" className="font-display text-lg font-semibold text-slate-900" />
+                            {nights > 0 ? (
+                              <p className="text-xs text-slate-500">
+                                {formatMoney(total, currency)} for {nights} night{nights > 1 ? "s" : ""}
+                              </p>
+                            ) : null}
+                          </>
+                        )}
                       </div>
                     </div>
                     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
-                      <li className="flex items-center gap-1.5">
-                        <BedDouble size={15} /> {room.bedType}
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Users size={15} /> Up to {room.capacity} guests
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <Maximize2 size={15} /> {room.sizeSqm} m²
-                      </li>
+                      {room.bedType ? (
+                        <li className="flex items-center gap-1.5">
+                          <BedDouble size={15} /> {room.bedType}
+                        </li>
+                      ) : null}
+                      {room.capacity !== null ? (
+                        <li className="flex items-center gap-1.5">
+                          <Users size={15} /> Up to {room.capacity} guests
+                        </li>
+                      ) : null}
+                      {room.sizeSqm !== null ? (
+                        <li className="flex items-center gap-1.5">
+                          <Maximize2 size={15} /> {room.sizeSqm} m²
+                        </li>
+                      ) : null}
                     </ul>
                     <ul className="flex flex-wrap gap-1.5">
                       {room.amenities.map((a) => (
@@ -184,17 +218,24 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
                       ))}
                     </ul>
                     <div className="mt-auto pt-2">
-                      <Button
-                        variant={selected ? "secondary" : "outline"}
-                        size="sm"
-                        aria-pressed={selected}
-                        onClick={() => {
-                          setSelectedRoomId(room.id);
-                          setError(null);
-                        }}
-                      >
-                        {selected ? "Room selected" : "Select Room"}
-                      </Button>
+                      {onRequest ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setQuoteRoomName(room.name)}>
+                          <Send size={14} />
+                          {t("requestQuote")}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant={selected ? "secondary" : "outline"}
+                          size="sm"
+                          aria-pressed={selected}
+                          onClick={() => {
+                            setSelectedRoomId(room.id);
+                            setError(null);
+                          }}
+                        >
+                          {selected ? "Room selected" : "Select Room"}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -216,17 +257,15 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
       </div>
 
       <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
-        {rooms.length === 0 ? (
-          // No published, bookable rooms exist for this hotel yet — show that plainly instead of
-          // a booking form, price and action that can never actually complete.
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">
-            <h2 className="font-display text-lg font-medium text-slate-900">Not yet available to book</h2>
-            <p className="mt-2">This property doesn&apos;t have any bookable rooms yet.</p>
-            <Button type="button" onClick={() => setQuoteOpen(true)} variant="outline" className="mt-4 w-full">
-              <Send size={16} />
-              Request a Quote
-            </Button>
-          </div>
+        {!anyBookable ? (
+          <ContactForPriceCta
+            productName={hotel.name}
+            productType="HOTEL"
+            productId={hotel.id}
+            whatsappNumber={whatsappNumber}
+            productPath={`/hotels/${hotel.slug}`}
+            details={rooms.length > 0 ? stayDetails : undefined}
+          />
         ) : (
           <>
             <div className="space-y-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
@@ -255,7 +294,7 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
               </EstimateCard>
             ) : (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">
-                Select a room to see your booking summary and total price.
+                {t("selectRoomToSeeSummary")}
               </div>
             )}
 
@@ -268,20 +307,26 @@ export default function HotelDetail({ hotel, rooms }: { hotel: Hotel; rooms: Roo
               Book Now
             </Button>
             <p className="text-center text-xs text-slate-500">You won&apos;t be charged yet. Choose Cash or InstaPay at checkout.</p>
-            <Button type="button" onClick={() => setQuoteOpen(true)} variant="outline" className="w-full">
-              <Send size={16} />
-              Request a Quote
-            </Button>
+
+            <ContactForPriceCta
+              productName={hotel.name}
+              productType="HOTEL"
+              productId={hotel.id}
+              whatsappNumber={whatsappNumber}
+              productPath={`/hotels/${hotel.slug}`}
+              details={stayDetails}
+            />
           </>
         )}
       </aside>
 
       <RequestQuoteModal
-        open={quoteOpen}
-        onClose={() => setQuoteOpen(false)}
+        open={quoteRoomName !== null}
+        onClose={() => setQuoteRoomName(null)}
         serviceType="HOTEL"
         serviceId={hotel.id}
         serviceLabel={hotel.name}
+        initialDetails={quoteRoomName ? { "Room type": quoteRoomName, ...stayDetails } : stayDetails}
       />
     </div>
   );

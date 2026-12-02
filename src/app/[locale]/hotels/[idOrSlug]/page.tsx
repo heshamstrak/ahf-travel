@@ -12,11 +12,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const hotel = await getHotelById(idOrSlug);
   if (!hotel) return { title: "Hotel not found" };
   const branding = await getBranding();
+  const name = locale === "ar" && hotel.nameAr ? hotel.nameAr : hotel.name;
+  const description = locale === "ar" && hotel.descriptionAr ? hotel.descriptionAr : hotel.description;
   return buildMetadata({
     locale,
     path: `/hotels/${hotel.slug || hotel.id}`,
-    title: hotel.name,
-    description: hotel.description || undefined,
+    title: name,
+    description: description || undefined,
     image: hotel.image,
     siteName: branding.identity.siteName,
   });
@@ -28,23 +30,25 @@ export default async function HotelPage({ params }: { params: Promise<{ locale: 
   if (!hotel) notFound();
   // Rooms are a nested resource keyed by the hotel's real id, not its slug — resolve the hotel
   // first (above), then always fetch rooms by hotel.id regardless of which form the URL used.
-  const rooms = await getRoomsForHotel(hotel.id);
+  const [rooms, branding] = await Promise.all([getRoomsForHotel(hotel.id), getBranding()]);
 
   if (hotel.slug && idOrSlug !== hotel.slug) {
     permanentRedirect(locale === "en" ? `/hotels/${hotel.slug}` : `/${locale}/hotels/${hotel.slug}`);
   }
 
   const canonicalPath = `/hotels/${hotel.slug || hotel.id}`;
+  const name = locale === "ar" && hotel.nameAr ? hotel.nameAr : hotel.name;
+  const description = locale === "ar" && hotel.descriptionAr ? hotel.descriptionAr : hotel.description;
   const jsonLd = [
     breadcrumbJsonLd([
       { name: "Home", url: absoluteUrl("/") },
       { name: "Hotels", url: absoluteUrl("/hotels") },
-      { name: hotel.name, url: absoluteUrl(canonicalPath) },
+      { name, url: absoluteUrl(canonicalPath) },
     ]),
     productJsonLd({
       type: "LodgingBusiness",
-      name: hotel.name,
-      description: hotel.description || undefined,
+      name,
+      description: description || undefined,
       url: absoluteUrl(canonicalPath),
       image: hotel.image,
       offer: hotel.priceAvailable && hotel.pricePerNight > 0 ? { priceAmount: hotel.pricePerNight, priceCurrency: "EGP" } : undefined,
@@ -56,9 +60,9 @@ export default async function HotelPage({ params }: { params: Promise<{ locale: 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="mx-auto max-w-8xl px-4 pb-16 pt-28 sm:px-6 lg:px-8">
         <div className="mb-6">
-          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Hotels", href: "/hotels" }, { label: hotel.name }]} />
+          <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Hotels", href: "/hotels" }, { label: name }]} />
         </div>
-        <HotelDetail hotel={hotel} rooms={rooms} />
+        <HotelDetail hotel={hotel} rooms={rooms} whatsappNumber={branding.contactWhatsappNumber} />
       </div>
     </>
   );

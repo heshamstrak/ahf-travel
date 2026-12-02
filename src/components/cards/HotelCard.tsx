@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { Link } from "@/i18n/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { MapPin, Star } from "lucide-react";
 import { Hotel } from "@/data/types";
 import FavoriteButton from "@/components/ui/FavoriteButton";
@@ -8,6 +8,8 @@ import PriceDisplay from "@/components/ui/PriceDisplay";
 
 export default function HotelCard({ hotel }: { hotel: Hotel }) {
   const t = useTranslations();
+  const locale = useLocale();
+  const displayName = locale === "ar" && hotel.nameAr ? hotel.nameAr : hotel.name;
   return (
     <article className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm transition-shadow duration-300 hover:shadow-lg">
       <div className="relative aspect-[4/3] overflow-hidden">
@@ -20,7 +22,7 @@ export default function HotelCard({ hotel }: { hotel: Hotel }) {
             className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
           />
         </Link>
-        <FavoriteButton type="hotel" id={hotel.id} label={hotel.name} className="absolute end-3 top-3" />
+        <FavoriteButton type="hotel" id={hotel.id} label={displayName} className="absolute end-3 top-3" />
       </div>
 
       <div className="flex flex-1 flex-col p-4">
@@ -32,7 +34,7 @@ export default function HotelCard({ hotel }: { hotel: Hotel }) {
 
         <h3 className="mt-2 line-clamp-2 font-display text-lg font-medium text-slate-900">
           <Link href={`/hotels/${hotel.slug || hotel.id}`} className="hover:text-brand-700">
-            {hotel.name}
+            {displayName}
           </Link>
         </h3>
 
@@ -50,12 +52,16 @@ export default function HotelCard({ hotel }: { hotel: Hotel }) {
         </ul>
 
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-slate-100 pt-3">
-          <div className="flex items-center gap-1.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-700 text-xs font-semibold text-white">
-              {hotel.guestRating}
-            </span>
-            <span className="text-xs text-slate-500">{hotel.reviewCount.toLocaleString("en-US")} {t("card.reviews")}</span>
-          </div>
+          {hotel.reviewCount > 0 ? (
+            <div className="flex items-center gap-1.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-700 text-xs font-semibold text-white">
+                {hotel.guestRating}
+              </span>
+              <span className="text-xs text-slate-500">{hotel.reviewCount.toLocaleString("en-US")} {t("card.reviews")}</span>
+            </div>
+          ) : (
+            <div />
+          )}
           <div className="text-end">
             {hotel.priceAvailable ? (
               <>
