@@ -30,6 +30,7 @@ import {
   CalendarRange,
   MessageSquare,
   Users,
+  GalleryHorizontal,
 } from "lucide-react";
 import { useAdminAuth } from "@/lib/admin/auth";
 import { usePersistentState } from "@/lib/persistent";
@@ -53,6 +54,7 @@ const NAV = [
   { href: "/admin/customers", labelKey: "nav.customers", icon: Users },
   { href: "/admin/payments", labelKey: "nav.payments", icon: Wallet },
   { href: "/admin/pricing-rules", labelKey: "nav.pricingRules", icon: Percent },
+  { href: "/admin/settings/hero-slider", labelKey: "nav.heroSlider", icon: GalleryHorizontal },
   { href: "/admin/settings/branding", labelKey: "nav.branding", icon: Palette },
   { href: "/admin/settings", labelKey: "nav.settings", icon: Settings },
 ];

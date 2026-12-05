@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Hero from "@/components/home/Hero";
+import HeroSlider from "@/components/home/HeroSlider";
+import { getHeroSlides } from "@/services/hero-slides.service";
 import BookingSearch from "@/components/home/BookingSearch";
 import PopularDestinations from "@/components/home/PopularDestinations";
 import FeaturedHotels from "@/components/home/FeaturedHotels";
@@ -37,7 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 }
 
 export default async function Home() {
-  const [destinations, hotels, tours, cars, packages, reviews, branding] = await Promise.all([
+  const [destinations, hotels, tours, cars, packages, reviews, branding, heroSlides] = await Promise.all([
     getDestinations(),
     getHotels(),
     getTours(),
@@ -45,11 +47,12 @@ export default async function Home() {
     getPackages(),
     getReviews(),
     getBranding(),
+    getHeroSlides(),
   ]);
 
   return (
     <>
-      <Hero branding={branding} />
+      {heroSlides.length > 0 ? <HeroSlider slides={heroSlides} /> : <Hero branding={branding} />}
       <div className="relative z-20 -mt-24 sm:-mt-20">
         <BookingSearch destinations={destinations} />
       </div>

@@ -6,7 +6,21 @@ import { adminApi, ApiError, mediaUrl } from "@/lib/admin/api";
 import { useAdminToast } from "@/lib/admin/toast";
 import { Card, inputClass, LoadingState, PrimaryButton, SecondaryButton } from "./ui";
 
-export type MediaOwnerType = "DESTINATION" | "HOTEL" | "ROOM" | "TOUR" | "CAR_MODEL" | "TRANSFER_VEHICLE_CLASS" | "PACKAGE" | "CONFERENCE_EVENT" | "SITE_BRANDING";
+export type MediaOwnerType =
+  | "DESTINATION"
+  | "HOTEL"
+  | "ROOM"
+  | "TOUR"
+  | "CAR_MODEL"
+  | "TRANSFER_VEHICLE_CLASS"
+  | "PACKAGE"
+  | "CONFERENCE_EVENT"
+  | "SITE_BRANDING"
+  | "HERO_SLIDE_DESKTOP"
+  | "HERO_SLIDE_MOBILE"
+  | "HERO_SLIDE_POSTER";
+
+const VIDEO_CAPABLE_OWNER_TYPES: readonly MediaOwnerType[] = ["HERO_SLIDE_DESKTOP", "HERO_SLIDE_MOBILE"];
 
 interface MediaItem {
   id: string;
@@ -17,6 +31,7 @@ interface MediaItem {
   sourceUrl: string | null;
   attribution: string | null;
   licenseCode: string | null;
+  mimeType: string | null;
 }
 
 interface UploadTask {
@@ -32,6 +47,7 @@ interface UploadTask {
  *  Every owner type Media supports gets the exact same widget — this is the piece the brief calls
  *  out by name ("not just hotel image uploads"). */
 export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaOwnerType; ownerId: string }) {
+  const allowVideo = VIDEO_CAPABLE_OWNER_TYPES.includes(ownerType);
   const { notify } = useAdminToast();
   const [items, setItems] = useState<MediaItem[] | null>(null);
   const [tasks, setTasks] = useState<UploadTask[]>([]);
@@ -55,7 +71,7 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
   useEffect(load, [load]);
 
   async function uploadFiles(files: FileList | File[]) {
-    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    const list = Array.from(files).filter((f) => f.type.startsWith("image/") || (allowVideo && f.type.startsWith("video/")));
     if (list.length === 0) return;
 
     const newTasks: UploadTask[] = list.map((f) => ({ id: `${f.name}-${f.lastModified}-${Math.random()}`, name: f.name, pct: 0, error: null }));
@@ -90,7 +106,7 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
   }
 
   async function replaceFile(id: string, file: File) {
-    if (!file.type.startsWith("image/")) return;
+    if (!file.type.startsWith("image/") && !(allowVideo && file.type.startsWith("video/"))) return;
     setReplacingId(id);
     const form = new FormData();
     form.append("file", file);
@@ -192,12 +208,14 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
         }`}
       >
         <Upload size={22} className="text-slate-400" />
-        <p className="text-sm font-medium text-slate-700">{tasks.length > 0 ? "Uploading…" : "Drag and drop images here, or click to browse"}</p>
-        <p className="text-xs text-slate-400">JPEG, PNG or WebP</p>
+        <p className="text-sm font-medium text-slate-700">
+          {tasks.length > 0 ? "Uploading…" : `Drag and drop ${allowVideo ? "images or videos" : "images"} here, or click to browse`}
+        </p>
+        <p className="text-xs text-slate-400">{allowVideo ? "JPEG, PNG, WebP, MP4 or WebM" : "JPEG, PNG or WebP"}</p>
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept={allowVideo ? "image/*,video/*" : "image/*"}
           multiple
           className="hidden"
           onChange={(e) => {
@@ -316,7 +334,7 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
       <input
         ref={replaceInputRef}
         type="file"
-        accept="image/*"
+        accept={allowVideo ? "image/*,video/*" : "image/*"}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -354,10 +372,14 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
           {items.map((item, i) => (
             <Card key={item.id} className="overflow-hidden">
               <div className="relative aspect-video bg-slate-100">
-                {/* Admin-only tool, not a published Artifact: a plain <img> against the backend's own
-                    origin is fine — no next/image remote-pattern config needed for this view. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mediaUrl(item.url)} alt={item.altText} className="h-full w-full object-cover" />
+                {/* Admin-only tool, not a published Artifact: a plain <img>/<video> against the
+                    backend's own origin is fine — no next/image remote-pattern config needed here. */}
+                {item.mimeType?.startsWith("video/") ? (
+                  <video src={mediaUrl(item.url)} className="h-full w-full object-cover" muted playsInline controls />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaUrl(item.url)} alt={item.altText} className="h-full w-full object-cover" />
+                )}
                 {item.isCover && (
                   <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-brand-700 px-2 py-0.5 text-[10px] font-semibold text-white">
                     <Star size={10} className="fill-white" /> Cover

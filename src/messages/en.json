@@ -1,4 +1,11 @@
 {
+  "hero": {
+    "previousSlide": "Previous slide",
+    "nextSlide": "Next slide",
+    "pause": "Pause slideshow",
+    "play": "Play slideshow",
+    "goToSlide": "Go to slide {number}"
+  },
   "nav": {
     "home": "Home",
     "hotels": "Hotels",
