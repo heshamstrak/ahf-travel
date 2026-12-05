@@ -1,12 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Star, Trash2, Upload, ChevronLeft, ChevronRight, ImageOff, RefreshCw } from "lucide-react";
+import { Star, Trash2, Upload, ChevronLeft, ChevronRight, ImageOff, RefreshCw, Link2, ShieldCheck } from "lucide-react";
 import { adminApi, ApiError, mediaUrl } from "@/lib/admin/api";
 import { useAdminToast } from "@/lib/admin/toast";
-import { Card, LoadingState } from "./ui";
+import { Card, inputClass, LoadingState, PrimaryButton, SecondaryButton } from "./ui";
 
-export type MediaOwnerType = "DESTINATION" | "HOTEL" | "ROOM" | "TOUR" | "CAR_MODEL" | "TRANSFER_VEHICLE_CLASS" | "PACKAGE" | "CONFERENCE_EVENT" | "SITE_BRANDING";
+export type MediaOwnerType =
+  | "DESTINATION"
+  | "HOTEL"
+  | "ROOM"
+  | "TOUR"
+  | "CAR_MODEL"
+  | "TRANSFER_VEHICLE_CLASS"
+  | "PACKAGE"
+  | "CONFERENCE_EVENT"
+  | "SITE_BRANDING"
+  | "HERO_SLIDE_DESKTOP"
+  | "HERO_SLIDE_MOBILE"
+  | "HERO_SLIDE_POSTER";
+
+const VIDEO_CAPABLE_OWNER_TYPES: readonly MediaOwnerType[] = ["HERO_SLIDE_DESKTOP", "HERO_SLIDE_MOBILE"];
 
 interface MediaItem {
   id: string;
@@ -14,6 +28,10 @@ interface MediaItem {
   altText: string;
   isCover: boolean;
   sortOrder: number;
+  sourceUrl: string | null;
+  attribution: string | null;
+  licenseCode: string | null;
+  mimeType: string | null;
 }
 
 interface UploadTask {
@@ -29,11 +47,16 @@ interface UploadTask {
  *  Every owner type Media supports gets the exact same widget — this is the piece the brief calls
  *  out by name ("not just hotel image uploads"). */
 export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaOwnerType; ownerId: string }) {
+  const allowVideo = VIDEO_CAPABLE_OWNER_TYPES.includes(ownerType);
   const { notify } = useAdminToast();
   const [items, setItems] = useState<MediaItem[] | null>(null);
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [replacingId, setReplacingId] = useState<string | null>(null);
+  const [urlFormOpen, setUrlFormOpen] = useState(false);
+  const [urlForm, setUrlForm] = useState({ url: "", altText: "", attribution: "", licenseCode: "", isCover: false, confirmedUsageRights: false });
+  const [urlImporting, setUrlImporting] = useState(false);
+  const [urlPreviewError, setUrlPreviewError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const replaceTargetRef = useRef<string | null>(null);
@@ -48,7 +71,7 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
   useEffect(load, [load]);
 
   async function uploadFiles(files: FileList | File[]) {
-    const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    const list = Array.from(files).filter((f) => f.type.startsWith("image/") || (allowVideo && f.type.startsWith("video/")));
     if (list.length === 0) return;
 
     const newTasks: UploadTask[] = list.map((f) => ({ id: `${f.name}-${f.lastModified}-${Math.random()}`, name: f.name, pct: 0, error: null }));
@@ -83,7 +106,7 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
   }
 
   async function replaceFile(id: string, file: File) {
-    if (!file.type.startsWith("image/")) return;
+    if (!file.type.startsWith("image/") && !(allowVideo && file.type.startsWith("video/"))) return;
     setReplacingId(id);
     const form = new FormData();
     form.append("file", file);
@@ -135,6 +158,33 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
     }
   }
 
+  async function importFromUrl() {
+    setUrlImporting(true);
+    try {
+      await adminApi.post("/admin/media/import-from-url", {
+        ownerType,
+        ownerId,
+        url: urlForm.url.trim(),
+        altText: urlForm.altText.trim(),
+        attribution: urlForm.attribution.trim(),
+        licenseCode: urlForm.licenseCode.trim(),
+        isCover: urlForm.isCover,
+        confirmedUsageRights: urlForm.confirmedUsageRights,
+      });
+      notify("success", "Image imported");
+      setUrlForm({ url: "", altText: "", attribution: "", licenseCode: "", isCover: false, confirmedUsageRights: false });
+      setUrlFormOpen(false);
+      load();
+    } catch (err) {
+      notify("error", err instanceof ApiError ? err.message : "Failed to import image");
+    } finally {
+      setUrlImporting(false);
+    }
+  }
+
+  const urlFormValid =
+    urlForm.url.trim().length > 0 && urlForm.altText.trim().length > 0 && urlForm.attribution.trim().length > 0 && urlForm.licenseCode.trim().length > 0 && urlForm.confirmedUsageRights;
+
   if (items === null) return <LoadingState label="Loading images…" />;
 
   return (
@@ -158,12 +208,14 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
         }`}
       >
         <Upload size={22} className="text-slate-400" />
-        <p className="text-sm font-medium text-slate-700">{tasks.length > 0 ? "Uploading…" : "Drag and drop images here, or click to browse"}</p>
-        <p className="text-xs text-slate-400">JPEG, PNG or WebP</p>
+        <p className="text-sm font-medium text-slate-700">
+          {tasks.length > 0 ? "Uploading…" : `Drag and drop ${allowVideo ? "images or videos" : "images"} here, or click to browse`}
+        </p>
+        <p className="text-xs text-slate-400">{allowVideo ? "JPEG, PNG, WebP, MP4 or WebM" : "JPEG, PNG or WebP"}</p>
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept={allowVideo ? "image/*,video/*" : "image/*"}
           multiple
           className="hidden"
           onChange={(e) => {
@@ -173,13 +225,116 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
         />
       </div>
 
+      <div>
+        <button
+          type="button"
+          onClick={() => setUrlFormOpen((o) => !o)}
+          className="flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-800"
+        >
+          <Link2 size={15} /> {urlFormOpen ? "Cancel URL import" : "Import from a URL instead"}
+        </button>
+
+        {urlFormOpen && (
+          <Card className="mt-2 space-y-3 p-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Image URL</label>
+              <input
+                type="url"
+                value={urlForm.url}
+                onChange={(e) => {
+                  setUrlForm((f) => ({ ...f, url: e.target.value }));
+                  setUrlPreviewError(false);
+                }}
+                placeholder="https://..."
+                className={inputClass}
+              />
+            </div>
+
+            {urlForm.url.trim() && (
+              <div className="flex h-36 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                {urlPreviewError ? (
+                  <p className="flex items-center gap-1.5 text-xs text-slate-400">
+                    <ImageOff size={14} /> Couldn&apos;t load a preview for this URL
+                  </p>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={urlForm.url.trim()}
+                    alt="Preview"
+                    className="h-full w-full object-contain"
+                    onError={() => setUrlPreviewError(true)}
+                  />
+                )}
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">Alt text</label>
+                <input
+                  value={urlForm.altText}
+                  onChange={(e) => setUrlForm((f) => ({ ...f, altText: e.target.value }))}
+                  placeholder="What the image shows"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">License code</label>
+                <input
+                  value={urlForm.licenseCode}
+                  onChange={(e) => setUrlForm((f) => ({ ...f, licenseCode: e.target.value }))}
+                  placeholder="e.g. CC-BY-SA-4.0"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Attribution</label>
+              <input
+                value={urlForm.attribution}
+                onChange={(e) => setUrlForm((f) => ({ ...f, attribution: e.target.value }))}
+                placeholder="e.g. Photo: Jane Doe / Wikimedia Commons, CC BY-SA 4.0"
+                className={inputClass}
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={urlForm.isCover} onChange={(e) => setUrlForm((f) => ({ ...f, isCover: e.target.checked }))} />
+              Set as cover image
+            </label>
+
+            <label className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={urlForm.confirmedUsageRights}
+                onChange={(e) => setUrlForm((f) => ({ ...f, confirmedUsageRights: e.target.checked }))}
+              />
+              <span className="flex items-start gap-1.5">
+                <ShieldCheck size={16} className="mt-0.5 shrink-0" />I confirm this specific image is cleared for use here (licensed for reuse, or we have
+                explicit permission) — this cannot be imported without this box checked.
+              </span>
+            </label>
+
+            <div className="flex justify-end gap-2">
+              <SecondaryButton type="button" onClick={() => setUrlFormOpen(false)}>
+                Cancel
+              </SecondaryButton>
+              <PrimaryButton type="button" disabled={!urlFormValid || urlImporting} onClick={() => void importFromUrl()}>
+                {urlImporting ? "Importing…" : "Import image"}
+              </PrimaryButton>
+            </div>
+          </Card>
+        )}
+      </div>
+
       {/* A hidden input shared by every card's "Replace" button — replaceTargetRef (not state)
           carries which image it's for, since it must be known synchronously when the browser's
           file picker fires its change event. */}
       <input
         ref={replaceInputRef}
         type="file"
-        accept="image/*"
+        accept={allowVideo ? "image/*,video/*" : "image/*"}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -217,10 +372,14 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
           {items.map((item, i) => (
             <Card key={item.id} className="overflow-hidden">
               <div className="relative aspect-video bg-slate-100">
-                {/* Admin-only tool, not a published Artifact: a plain <img> against the backend's own
-                    origin is fine — no next/image remote-pattern config needed for this view. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={mediaUrl(item.url)} alt={item.altText} className="h-full w-full object-cover" />
+                {/* Admin-only tool, not a published Artifact: a plain <img>/<video> against the
+                    backend's own origin is fine — no next/image remote-pattern config needed here. */}
+                {item.mimeType?.startsWith("video/") ? (
+                  <video src={mediaUrl(item.url)} className="h-full w-full object-cover" muted playsInline controls />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaUrl(item.url)} alt={item.altText} className="h-full w-full object-cover" />
+                )}
                 {item.isCover && (
                   <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-brand-700 px-2 py-0.5 text-[10px] font-semibold text-white">
                     <Star size={10} className="fill-white" /> Cover
@@ -232,6 +391,12 @@ export default function ImageManager({ ownerType, ownerId }: { ownerType: MediaO
                   </div>
                 )}
               </div>
+              {item.attribution && (
+                <p className="truncate px-1.5 pt-1 text-[10px] text-slate-500" title={`${item.attribution}${item.sourceUrl ? ` — ${item.sourceUrl}` : ""}`}>
+                  {item.licenseCode ? `${item.licenseCode} · ` : ""}
+                  {item.attribution}
+                </p>
+              )}
               <div className="flex items-center justify-between gap-1 p-1.5">
                 <div className="flex gap-0.5">
                   <button

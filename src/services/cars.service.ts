@@ -23,6 +23,7 @@ function toCar(c: CarSummary | CarDetail): Car {
     doors: c.doors,
     transmission: TRANSMISSION_LABEL[c.transmission] ?? "Automatic",
     airConditioning: c.hasAirConditioning,
+    minDriverAge: c.minDriverAge,
     pricingMode: c.pricingMode,
     pricePerDay: c.pricePerDay ? Number(c.pricePerDay.amount) : null,
     mileageIncluded: "includedKmPerDay" in c ? `${c.includedKmPerDay} km/day` : "",

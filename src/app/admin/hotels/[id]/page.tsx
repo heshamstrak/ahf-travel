@@ -49,6 +49,8 @@ interface HotelPatch {
   checkOutTime?: string;
   amenities?: string[];
 }
+type PricingMode = "FIXED_PRICE" | "CONTACT_FOR_PRICE";
+
 interface RatePlan {
   id: string;
   code: string;
@@ -56,6 +58,7 @@ interface RatePlan {
   mealPlan: string;
   isRefundable: boolean;
   currency: string;
+  pricingMode: PricingMode;
   basePricePerNight: string;
   extraAdultPerNight: string | null;
   extraChildPerNight: string | null;
@@ -73,7 +76,18 @@ function RatePlansPanel({ hotelId, roomId, policies }: { hotelId: string; roomId
   const [plans, setPlans] = useState<RatePlan[] | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const emptyPlanForm = { code: "", name: "", mealPlan: "ROOM_ONLY", isRefundable: true, cancellationPolicyId: policies[0]?.id ?? "", currency: "EGP", basePricePerNight: 2000, extraAdultPerNight: 0, extraChildPerNight: 0 };
+  const emptyPlanForm = {
+    code: "",
+    name: "",
+    mealPlan: "ROOM_ONLY",
+    isRefundable: true,
+    cancellationPolicyId: policies[0]?.id ?? "",
+    currency: "EGP",
+    basePricePerNight: 2000,
+    pricingMode: "FIXED_PRICE" as PricingMode,
+    extraAdultPerNight: 0,
+    extraChildPerNight: 0,
+  };
   const [form, setForm] = useState(emptyPlanForm);
   const [editForm, setEditForm] = useState<Partial<RatePlan>>({});
 
@@ -164,7 +178,13 @@ function RatePlansPanel({ hotelId, roomId, policies }: { hotelId: string; roomId
               ))}
             </select>
           </Field>
-          <Field label="Base price/night (EGP)">
+          <Field label="Pricing">
+            <select value={form.pricingMode} onChange={(e) => setForm({ ...form, pricingMode: e.target.value as PricingMode })} className={inputClass}>
+              <option value="FIXED_PRICE">Fixed price</option>
+              <option value="CONTACT_FOR_PRICE">Contact for price</option>
+            </select>
+          </Field>
+          <Field label="Base price/night (EGP)" hint="Only applies when pricing is Fixed price">
             <input type="number" min={0} value={form.basePricePerNight} onChange={(e) => setForm({ ...form, basePricePerNight: Number(e.target.value) })} className={inputClass} />
           </Field>
           <Field label="Extra adult/night" hint="Optional">
@@ -190,6 +210,12 @@ function RatePlansPanel({ hotelId, roomId, policies }: { hotelId: string; roomId
                   <Field label="Name">
                     <input value={editForm.name ?? p.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className={inputClass} />
                   </Field>
+                  <Field label="Pricing">
+                    <select value={editForm.pricingMode ?? p.pricingMode} onChange={(e) => setEditForm({ ...editForm, pricingMode: e.target.value as PricingMode })} className={inputClass}>
+                      <option value="FIXED_PRICE">Fixed price</option>
+                      <option value="CONTACT_FOR_PRICE">Contact for price</option>
+                    </select>
+                  </Field>
                   <Field label="Base price/night">
                     <input type="number" value={editForm.basePricePerNight ?? p.basePricePerNight} onChange={(e) => setEditForm({ ...editForm, basePricePerNight: e.target.value })} className={inputClass} />
                   </Field>
@@ -212,7 +238,8 @@ function RatePlansPanel({ hotelId, roomId, policies }: { hotelId: string; roomId
                       {p.name} <span className="text-xs text-slate-400">({p.code})</span>
                     </p>
                     <p className="text-xs text-slate-400">
-                      {p.mealPlan} · {p.isRefundable ? "Refundable" : "Non-refundable"} · {p.basePricePerNight} {p.currency}/night
+                      {p.mealPlan} · {p.isRefundable ? "Refundable" : "Non-refundable"} ·{" "}
+                      {p.pricingMode === "FIXED_PRICE" ? `${p.basePricePerNight} ${p.currency}/night` : "Contact for price"}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
